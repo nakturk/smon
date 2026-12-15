@@ -2,6 +2,10 @@
 
 **sMon**, Linux (X11 / Cinnamon) masaüstü için saf **C + GTK3 + Cairo/Pango** ile yazılmış, sıfır alt-işlem (`fork`/`popen` yok) kullanan, son derece düşük kaynak tüketimli canlı sistem kaynak widget'ıdır.
 
+<p align="center">
+  <img src="assets/screenshot.png" alt="sMon Masaüstü Widget Önizlemesi (Obsidian Slate)" width="340" />
+</p>
+
 ## Özellikler
 
 - **Ultra Düşük Kaynak Tüketimi:** Doğrudan `/proc` ve `/sys` okuyarak çalışır, sabit boyutlu ring buffer kullanır, gizliyken polling zamanlayıcısını tamamen durdurur.
@@ -15,6 +19,12 @@
   - **Network:** Otomatik aktif arayüz seçimi, çift çizgili canlı `↓` / `↑` hız grafiği ve oturum toplamları.
 - **5 Yerleşik Tema:** Obsidian Slate, Nord, Gruvbox Dark, Dracula, Light Glass.
 - **Etkileşim & Tepsi Menüsü:** Sürükle-bırak konumlandırma, Pozisyon Kilidi, Tıklama Geçirgen (Click-Through) modu, Her Zaman Üstte geçişi, **Kartlar** alt menüsü ve **Ayarlar...** penceresi üzerinden görünür kart seçimi, Opaklık (%50–%100), Yenileme Hızı (0.5s–5s) ve Başlangıçta Çalıştır (`~/.config/autostart/smon.desktop`).
+
+## Temalar
+
+| Obsidian Slate | Nord | Gruvbox Dark | Dracula | Light Glass |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Obsidian Slate](assets/screenshot.png) | ![Nord](assets/theme-nord.png) | ![Gruvbox Dark](assets/theme-gruvbox.png) | ![Dracula](assets/theme-dracula.png) | ![Light Glass](assets/theme-light.png) |
 
 ## Derleme ve Kurulum
 
