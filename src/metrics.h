@@ -3,7 +3,9 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#ifndef _WIN32
 #include <time.h>
+#endif
 
 #define SMON_HISTORY_LEN 60
 #define SMON_MAX_CORES 128
@@ -84,6 +86,10 @@ typedef struct {
 
     /* Internal state for deltas (zero-alloc) */
     bool initialized;
+#ifdef _WIN32
+    /* Opaque Windows backend context allocated in metrics_init() */
+    void *win_ctx;
+#else
     struct timespec prev_ts;
     uint64_t prev_cpu_active[SMON_MAX_CORES + 1];
     uint64_t prev_cpu_total[SMON_MAX_CORES + 1];
@@ -116,6 +122,7 @@ typedef struct {
     void *nvml_fn_fan;
     char gpu_sysfs_dir[512];
     char gpu_hwmon_dir[512];
+#endif
 } SmonMetrics;
 
 void ring_push(RingBuf *rb, double val);

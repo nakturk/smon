@@ -1,9 +1,13 @@
 # Build outputs
 build/
 build-asan/
+build-win/
+dist/
 smon
 smon-asan
 *.o
+*.exe
+*.res
 
 # Editor settings
 .vscode/

@@ -1,5 +1,6 @@
 #include "config.h"
 #include "metrics.h"
+#include "platform.h"
 #include "render.h"
 #include "theme.h"
 #include "window.h"
@@ -13,8 +14,6 @@
 #include <string.h>
 #include <sys/file.h>
 #include <unistd.h>
-
-#define SMON_VERSION "1.0.0"
 
 static void print_usage(const char *prog) {
     printf("Usage: %s [OPTIONS]\n"

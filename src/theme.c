@@ -1,6 +1,5 @@
 #include "theme.h"
-
-#include <strings.h>
+#include "platform.h"
 
 #define HEX(r_, g_, b_, a_) { (r_) / 255.0, (g_) / 255.0, (b_) / 255.0, (a_) }
 
@@ -164,8 +163,8 @@ int theme_from_name(const char *name) {
         return THEME_OBSIDIAN;
     }
     for (int i = 0; i < THEME_COUNT; i++) {
-        if (strcasecmp(name, g_themes[i].id_str) == 0 ||
-            strcasecmp(name, g_themes[i].name) == 0) {
+        if (smon_strcasecmp(name, g_themes[i].id_str) == 0 ||
+            smon_strcasecmp(name, g_themes[i].name) == 0) {
             return i;
         }
     }

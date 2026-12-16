@@ -1,27 +1,35 @@
 #include "config.h"
+#include "platform.h"
 #include "theme.h"
 
 #include <ctype.h>
 #include <errno.h>
-#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
+/* Clamp integer value to [lo, hi] */
 static int clamp_int(int val, int lo, int hi) {
     if (val < lo) return lo;
     if (val > hi) return hi;
     return val;
 }
 
+/* Clamp floating-point value to [lo, hi] */
 static double clamp_double(double val, double lo, double hi) {
     if (val < lo) return lo;
     if (val > hi) return hi;
     return val;
 }
 
+/* Trim leading and trailing whitespace in place */
 static char *trim_whitespace(char *s) {
     while (*s && isspace((unsigned char)*s)) s++;
     size_t len = strlen(s);
@@ -31,8 +39,108 @@ static char *trim_whitespace(char *s) {
     return s;
 }
 
+#ifdef _WIN32
+
+/* Registry subkey and value name for Windows user-level autostart */
+#define SMON_WIN_RUN_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+#define SMON_WIN_RUN_VAL L"sMon"
+
+/* Convert UTF-8 string to UTF-16 wide buffer */
+static bool utf8_to_wide(const char *src, wchar_t *dst, size_t dst_cap) {
+    if (!src || !dst || dst_cap == 0) return false;
+    int n = MultiByteToWideChar(CP_UTF8, 0, src, -1, dst, (int)dst_cap);
+    if (n <= 0) {
+        /* Fallback to active ANSI codepage if input is not valid UTF-8 */
+        n = MultiByteToWideChar(CP_ACP, 0, src, -1, dst, (int)dst_cap);
+    }
+    return n > 0;
+}
+
+/* Convert UTF-16 wide string to UTF-8 buffer */
+static bool wide_to_utf8(const wchar_t *src, char *dst, size_t dst_cap) {
+    if (!src || !dst || dst_cap == 0) return false;
+    int n = WideCharToMultiByte(CP_UTF8, 0, src, -1, dst, (int)dst_cap, NULL, NULL);
+    return n > 0;
+}
+
+/* Create directories recursively on Windows, handling both '/' and '\\' */
+static bool mkdir_p_win(const char *path) {
+    char tmp[SMON_PATH_MAX];
+    size_t len = strlen(path);
+    if (len == 0 || len >= sizeof(tmp)) return false;
+    memcpy(tmp, path, len + 1);
+
+    /* Strip trailing directory separators except drive root (e.g. "C:\") */
+    while (len > 1 && (tmp[len - 1] == '\\' || tmp[len - 1] == '/')) {
+        if (len == 3 && tmp[1] == ':') break;
+        tmp[--len] = '\0';
+    }
+
+    size_t start = 0;
+    if (len >= 2 && tmp[1] == ':') {
+        start = (len >= 3 && (tmp[2] == '\\' || tmp[2] == '/')) ? 3 : 2;
+    } else if (len >= 2 && (tmp[0] == '\\' || tmp[0] == '/') &&
+               (tmp[1] == '\\' || tmp[1] == '/')) {
+        start = 2;
+    }
+
+    for (size_t i = start; i < len; i++) {
+        if (tmp[i] == '\\' || tmp[i] == '/') {
+            char saved = tmp[i];
+            tmp[i] = '\0';
+            wchar_t wdir[SMON_PATH_MAX];
+            if (utf8_to_wide(tmp, wdir, SMON_PATH_MAX)) {
+                if (!CreateDirectoryW(wdir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) {
+                    return false;
+                }
+            }
+            tmp[i] = saved;
+        }
+    }
+
+    wchar_t wfinal[SMON_PATH_MAX];
+    if (!utf8_to_wide(tmp, wfinal, SMON_PATH_MAX)) return false;
+    if (!CreateDirectoryW(wfinal, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) {
+        return false;
+    }
+    return true;
+}
+
+/* Open a UTF-8 file path using _wfopen on Windows */
+static FILE *open_file_utf8(const char *path, const wchar_t *mode) {
+    wchar_t wpath[SMON_PATH_MAX];
+    if (!utf8_to_wide(path, wpath, SMON_PATH_MAX)) return NULL;
+    return _wfopen(wpath, mode);
+}
+
+/* Resolve %APPDATA%\sMon\config.ini (fallback %USERPROFILE%\.config\smon\config.ini) */
+bool config_get_default_path(char *buf, unsigned long buf_len) {
+    wchar_t wenv[SMON_PATH_MAX];
+    DWORD n = GetEnvironmentVariableW(L"APPDATA", wenv, SMON_PATH_MAX);
+    if (n > 0 && n < SMON_PATH_MAX) {
+        char appdata[SMON_PATH_MAX];
+        if (wide_to_utf8(wenv, appdata, sizeof(appdata))) {
+            int written = snprintf(buf, buf_len, "%s\\sMon\\config.ini", appdata);
+            return written > 0 && (unsigned long)written < buf_len;
+        }
+    }
+
+    n = GetEnvironmentVariableW(L"USERPROFILE", wenv, SMON_PATH_MAX);
+    if (n > 0 && n < SMON_PATH_MAX) {
+        char home[SMON_PATH_MAX];
+        if (wide_to_utf8(wenv, home, sizeof(home))) {
+            int written = snprintf(buf, buf_len, "%s\\.config\\smon\\config.ini", home);
+            return written > 0 && (unsigned long)written < buf_len;
+        }
+    }
+    return false;
+}
+
+#else
+
+/* Create directories recursively on POSIX */
 static bool mkdir_p(const char *path, mode_t mode) {
-    char tmp[PATH_MAX];
+    char tmp[SMON_PATH_MAX];
     size_t len = strlen(path);
     if (len == 0 || len >= sizeof(tmp)) return false;
     memcpy(tmp, path, len + 1);
@@ -49,6 +157,7 @@ static bool mkdir_p(const char *path, mode_t mode) {
     return true;
 }
 
+/* Resolve XDG config root ($XDG_CONFIG_HOME or $HOME/.config) */
 static bool get_xdg_config_dir(char *buf, size_t buf_len) {
     const char *xdg = getenv("XDG_CONFIG_HOME");
     if (xdg && *xdg) {
@@ -62,11 +171,13 @@ static bool get_xdg_config_dir(char *buf, size_t buf_len) {
 }
 
 bool config_get_default_path(char *buf, unsigned long buf_len) {
-    char cfg_root[PATH_MAX];
+    char cfg_root[SMON_PATH_MAX];
     if (!get_xdg_config_dir(cfg_root, sizeof(cfg_root))) return false;
     int n = snprintf(buf, buf_len, "%s/smon/config.ini", cfg_root);
     return n > 0 && (unsigned long)n < buf_len;
 }
+
+#endif
 
 void config_init_defaults(SmonConfig *cfg) {
     memset(cfg, 0, sizeof(*cfg));
@@ -104,23 +215,27 @@ void config_clamp(SmonConfig *cfg) {
 
 static bool parse_bool(const char *val) {
     if (!val) return false;
-    return strcasecmp(val, "true") == 0 ||
-           strcasecmp(val, "1") == 0 ||
-           strcasecmp(val, "yes") == 0 ||
-           strcasecmp(val, "on") == 0;
+    return smon_strcasecmp(val, "true") == 0 ||
+           smon_strcasecmp(val, "1") == 0 ||
+           smon_strcasecmp(val, "yes") == 0 ||
+           smon_strcasecmp(val, "on") == 0;
 }
 
 bool config_load(SmonConfig *cfg, const char *override_path) {
     config_init_defaults(cfg);
 
-    char path[PATH_MAX];
+    char path[SMON_PATH_MAX];
     if (override_path && *override_path) {
         snprintf(path, sizeof(path), "%s", override_path);
     } else if (!config_get_default_path(path, sizeof(path))) {
         return false;
     }
 
+#ifdef _WIN32
+    FILE *fp = open_file_utf8(path, L"r");
+#else
     FILE *fp = fopen(path, "r");
+#endif
     if (!fp) {
         return false;
     }
@@ -180,26 +295,42 @@ bool config_load(SmonConfig *cfg, const char *override_path) {
 }
 
 bool config_save(const SmonConfig *cfg, const char *override_path) {
-    char path[PATH_MAX];
+    char path[SMON_PATH_MAX];
     if (override_path && *override_path) {
         snprintf(path, sizeof(path), "%s", override_path);
     } else if (!config_get_default_path(path, sizeof(path))) {
         return false;
     }
 
-    char dir[PATH_MAX];
+    char dir[SMON_PATH_MAX];
     snprintf(dir, sizeof(dir), "%s", path);
+#ifdef _WIN32
+    char *slash_f = strrchr(dir, '/');
+    char *slash_b = strrchr(dir, '\\');
+    char *slash = (slash_b > slash_f) ? slash_b : slash_f;
+    if (slash && slash != dir) {
+        if (!(slash == dir + 2 && dir[1] == ':')) {
+            *slash = '\0';
+            if (!mkdir_p_win(dir)) return false;
+        }
+    }
+#else
     char *slash = strrchr(dir, '/');
     if (slash && slash != dir) {
         *slash = '\0';
         if (!mkdir_p(dir, 0755)) return false;
     }
+#endif
 
-    char tmp_path[PATH_MAX];
+    char tmp_path[SMON_PATH_MAX];
     int tn = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
     if (tn <= 0 || (size_t)tn >= sizeof(tmp_path)) return false;
 
+#ifdef _WIN32
+    FILE *fp = open_file_utf8(tmp_path, L"w");
+#else
     FILE *fp = fopen(tmp_path, "w");
+#endif
     if (!fp) return false;
 
     const SmonTheme *theme = theme_get(cfg->theme_id);
@@ -241,6 +372,20 @@ bool config_save(const SmonConfig *cfg, const char *override_path) {
             cfg->net_iface,
             cfg->max_mounts);
 
+#ifdef _WIN32
+    wchar_t wtmp[SMON_PATH_MAX], wpath[SMON_PATH_MAX];
+    if (fclose(fp) != 0 ||
+        !utf8_to_wide(tmp_path, wtmp, SMON_PATH_MAX) ||
+        !utf8_to_wide(path, wpath, SMON_PATH_MAX)) {
+        if (utf8_to_wide(tmp_path, wtmp, SMON_PATH_MAX)) DeleteFileW(wtmp);
+        return false;
+    }
+    /* MoveFileExW with MOVEFILE_REPLACE_EXISTING avoids rename() failure when target exists */
+    if (!MoveFileExW(wtmp, wpath, MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(wtmp);
+        return false;
+    }
+#else
     if (fclose(fp) != 0) {
         unlink(tmp_path);
         return false;
@@ -249,24 +394,70 @@ bool config_save(const SmonConfig *cfg, const char *override_path) {
         unlink(tmp_path);
         return false;
     }
+#endif
     return true;
 }
 
+#ifdef _WIN32
+
+bool config_autostart_is_enabled(void) {
+    HKEY hkey = NULL;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, SMON_WIN_RUN_KEY, 0, KEY_READ, &hkey) != ERROR_SUCCESS) {
+        return false;
+    }
+    DWORD type = 0;
+    DWORD size = 0;
+    LSTATUS st = RegQueryValueExW(hkey, SMON_WIN_RUN_VAL, NULL, &type, NULL, &size);
+    RegCloseKey(hkey);
+    return (st == ERROR_SUCCESS) && (type == REG_SZ || type == REG_EXPAND_SZ) && size > sizeof(wchar_t);
+}
+
+bool config_autostart_set(bool enable) {
+    HKEY hkey = NULL;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, SMON_WIN_RUN_KEY, 0, NULL,
+                          REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, NULL, &hkey, NULL) != ERROR_SUCCESS) {
+        return false;
+    }
+
+    bool ok = false;
+    if (!enable) {
+        LSTATUS st = RegDeleteValueW(hkey, SMON_WIN_RUN_VAL);
+        ok = (st == ERROR_SUCCESS || st == ERROR_FILE_NOT_FOUND);
+    } else {
+        wchar_t exe_path[SMON_PATH_MAX];
+        DWORD n = GetModuleFileNameW(NULL, exe_path, SMON_PATH_MAX);
+        if (n > 0 && n < SMON_PATH_MAX) {
+            wchar_t cmd[SMON_PATH_MAX + 4];
+            int cn = swprintf(cmd, SMON_PATH_MAX + 4, L"\"%ls\"", exe_path);
+            if (cn > 0) {
+                DWORD bytes = (DWORD)((wcslen(cmd) + 1) * sizeof(wchar_t));
+                ok = (RegSetValueExW(hkey, SMON_WIN_RUN_VAL, 0, REG_SZ,
+                                     (const BYTE *)cmd, bytes) == ERROR_SUCCESS);
+            }
+        }
+    }
+
+    RegCloseKey(hkey);
+    return ok;
+}
+
+#else
+
 static bool get_autostart_path(char *buf, size_t buf_len) {
-    char cfg_root[PATH_MAX];
+    char cfg_root[SMON_PATH_MAX];
     if (!get_xdg_config_dir(cfg_root, sizeof(cfg_root))) return false;
     int n = snprintf(buf, buf_len, "%s/autostart/smon.desktop", cfg_root);
     return n > 0 && (size_t)n < buf_len;
 }
 
 bool config_autostart_is_enabled(void) {
-    char path[PATH_MAX];
+    char path[SMON_PATH_MAX];
     if (!get_autostart_path(path, sizeof(path))) return false;
     return access(path, F_OK) == 0;
 }
 
 bool config_autostart_set(bool enable) {
-    char path[PATH_MAX];
+    char path[SMON_PATH_MAX];
     if (!get_autostart_path(path, sizeof(path))) return false;
 
     if (!enable) {
@@ -274,7 +465,7 @@ bool config_autostart_set(bool enable) {
         return false;
     }
 
-    char dir[PATH_MAX];
+    char dir[SMON_PATH_MAX];
     snprintf(dir, sizeof(dir), "%s", path);
     char *slash = strrchr(dir, '/');
     if (slash && slash != dir) {
@@ -282,7 +473,7 @@ bool config_autostart_set(bool enable) {
         if (!mkdir_p(dir, 0755)) return false;
     }
 
-    char exec_path[PATH_MAX];
+    char exec_path[SMON_PATH_MAX];
     const char *home = getenv("HOME");
     bool have_exec = false;
 
@@ -318,3 +509,5 @@ bool config_autostart_set(bool enable) {
             exec_path);
     return fclose(fp) == 0;
 }
+
+#endif
