@@ -35,6 +35,7 @@ enum {
     IDM_THEME_BASE = 1300,   /* 1300..1304 */
     IDM_OPACITY_BASE = 1400, /* 1400..1405 */
     IDM_REFRESH_BASE = 1500, /* 1500..1503 */
+    IDM_NET_UNIT_BASE = 1550, /* 1550..1551 */
     IDM_TOGGLE_AUTOSTART = 1600,
     IDM_RESET_POS,
     IDM_RELOAD_CFG,
@@ -50,6 +51,7 @@ enum {
     IDC_SET_REFRESH,
     IDC_SET_WIDTH_EDIT,
     IDC_SET_WIDTH_SPIN,
+    IDC_SET_NET_UNIT,
     IDC_SET_TOP,
     IDC_SET_LOCK,
     IDC_SET_CT,
@@ -82,6 +84,7 @@ static const struct {
 static const int g_opacity_vals[6] = { 50, 65, 75, 85, 95, 100 };
 static const int g_refresh_ms_vals[4] = { 500, 1000, 2000, 5000 };
 static const char *const g_refresh_lbls[4] = { "0.5 sn", "1 sn", "2 sn", "5 sn" };
+static const char *const g_net_unit_lbls[2] = { "Byte/sn (B/s)", "Bit/sn (bps)" };
 
 typedef UINT (WINAPI *GetDpiForWindowFn)(HWND hwnd);
 
@@ -379,6 +382,9 @@ static void sync_settings_controls_from_cfg(SmonWinApp *app) {
     SendDlgItemMessageW(app->settings_hwnd, IDC_SET_WIDTH_SPIN, UDM_SETPOS32, 0,
                         (LPARAM)app->cfg.width);
 
+    SendDlgItemMessageW(app->settings_hwnd, IDC_SET_NET_UNIT, CB_SETCURSEL,
+                        (WPARAM)(app->cfg.net_unit_bits ? 1 : 0), 0);
+
     CheckDlgButton(app->settings_hwnd, IDC_SET_TOP,
                    app->cfg.always_on_top ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(app->settings_hwnd, IDC_SET_LOCK,
@@ -475,6 +481,16 @@ static void show_context_menu(SmonWinApp *app, int screen_x, int screen_y) {
     utf8_to_wide("Yenileme Hızı", wsub, 64);
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)sub_rf, wsub);
 
+    /* Network unit submenu */
+    HMENU sub_nu = CreatePopupMenu();
+    int cur_nu = app->cfg.net_unit_bits ? 1 : 0;
+    for (int i = 0; i < 2; i++) {
+        UINT flags = MF_STRING | (i == cur_nu ? (MF_CHECKED | MFT_RADIOCHECK) : 0);
+        append_menu_utf8(sub_nu, flags, (UINT_PTR)(IDM_NET_UNIT_BASE + i), g_net_unit_lbls[i]);
+    }
+    utf8_to_wide("Ağ Birimi", wsub, 64);
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)sub_nu, wsub);
+
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
     append_menu_utf8(menu, MF_STRING | (config_autostart_is_enabled() ? MF_CHECKED : 0),
@@ -539,6 +555,12 @@ static void show_context_menu(SmonWinApp *app, int screen_x, int screen_y) {
         int idx = (int)(cmd - IDM_REFRESH_BASE);
         app->cfg.refresh_ms = g_refresh_ms_vals[idx];
         update_timer_state(app);
+        save_current_config(app);
+        sync_settings_controls_from_cfg(app);
+    } else if (cmd >= IDM_NET_UNIT_BASE && cmd < IDM_NET_UNIT_BASE + 2) {
+        int idx = (int)(cmd - IDM_NET_UNIT_BASE);
+        app->cfg.net_unit_bits = (idx == 1);
+        redraw_widget(app);
         save_current_config(app);
         sync_settings_controls_from_cfg(app);
     } else if (cmd == IDM_TOGGLE_AUTOSTART) {
@@ -666,6 +688,13 @@ static LRESULT CALLBACK settings_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LP
                 update_timer_state(app);
                 save_current_config(app);
             }
+        } else if (id == IDC_SET_NET_UNIT && code == CBN_SELCHANGE) {
+            int sel = (int)SendDlgItemMessageW(hwnd, IDC_SET_NET_UNIT, CB_GETCURSEL, 0, 0);
+            if (sel >= 0 && sel < 2) {
+                app->cfg.net_unit_bits = (sel == 1);
+                redraw_widget(app);
+                save_current_config(app);
+            }
         } else if (id == IDC_SET_WIDTH_EDIT && code == EN_KILLFOCUS) {
             BOOL ok = FALSE;
             int val = (int)GetDlgItemInt(hwnd, IDC_SET_WIDTH_EDIT, &ok, FALSE);
@@ -723,7 +752,7 @@ static void open_settings_dialog(SmonWinApp *app) {
     float sc = app->dpi_scale;
     if (sc < 1.0f) sc = 1.0f;
     int sx = (int)lround(340.0f * sc);
-    int sy = (int)lround(430.0f * sc);
+    int sy = (int)lround(462.0f * sc);
 
     RECT adj = { 0, 0, sx, sy };
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
@@ -846,6 +875,20 @@ static void open_settings_dialog(SmonWinApp *app) {
                                 app->hinstance, NULL);
     SendMessageW(sp_w, UDM_SETBUDDY, (WPARAM)ed_w, 0);
     SendMessageW(sp_w, UDM_SETRANGE32, 260, 480);
+    y += S(32);
+
+    /* Network unit row */
+    create_child_utf8(dlg, L"STATIC", "Ağ Birimi:",
+                      WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE,
+                      0, S(16), y, S(110), S(24), -1, app->ui_font);
+    HWND c_nu = create_child_utf8(dlg, L"COMBOBOX", "",
+                                  WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
+                                  0, S(132), y, S(192), S(120), IDC_SET_NET_UNIT, app->ui_font);
+    for (int i = 0; i < 2; i++) {
+        wchar_t nlbl[48];
+        utf8_to_wide(g_net_unit_lbls[i], nlbl, 48);
+        SendMessageW(c_nu, CB_ADDSTRING, 0, (LPARAM)nlbl);
+    }
     y += S(34);
 
     /* Behavior checkboxes */

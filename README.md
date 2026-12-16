@@ -18,9 +18,9 @@
   - **Memory:** 270° dairesel halka gösterge (Used + Cached katmanları), canlı sparkline, kullanılan / önbellek / kullanılabilir GiB değerleri.
   - **Swap / Pagefile:** Kompakt kullanım çubuğu ve canlı sparkline.
   - **Disk:** Çift çizgili canlı Okuma/Yazma hızı grafiği + bağlı disk bölümlerinin / sürücülerin doluluk çubukları.
-  - **Network:** Otomatik aktif arayüz seçimi, çift çizgili canlı `↓` / `↑` hız grafiği ve oturum toplamları.
+  - **Network:** Otomatik aktif arayüz seçimi, çift çizgili canlı `↓` / `↑` hız grafiği (`Byte/sn` veya `Bit/sn` seçilebilir) ve oturum toplamları.
 - **5 Yerleşik Tema:** Obsidian Slate, Nord, Gruvbox Dark, Dracula, Light Glass.
-- **Etkileşim & Tepsi Menüsü:** Sürükle-bırak konumlandırma, Pozisyon Kilidi, Tıklama Geçirgen (Click-Through) modu, Her Zaman Üstte geçişi, **Kartlar** alt menüsü ve **Ayarlar...** penceresi üzerinden görünür kart seçimi, Opaklık (%50–%100), Yenileme Hızı (0.5s–5s) ve Başlangıçta Çalıştır (Linux `~/.config/autostart/smon.desktop`, Windows `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). Windows'ta Explorer yeniden başlatılsa bile bildirim alanı (tray) simgesi otomatik olarak geri yüklenir.
+- **Etkileşim & Tepsi Menüsü:** Sürükle-bırak konumlandırma, Pozisyon Kilidi, Tıklama Geçirgen (Click-Through) modu, Her Zaman Üstte geçişi, **Kartlar** alt menüsü ve **Ayarlar...** penceresi üzerinden görünür kart seçimi, Opaklık (%50–%100), Yenileme Hızı (0.5s–5s), Ağ Birimi (`Byte/sn (B/s)` veya `Bit/sn (bps)`) ve Başlangıçta Çalıştır (Linux `~/.config/autostart/smon.desktop`, Windows `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). Windows'ta Explorer yeniden başlatılsa bile bildirim alanı (tray) simgesi otomatik olarak geri yüklenir.
 
 ## Temalar
 
@@ -82,7 +82,7 @@ make install   # ~/.local/bin/smon ve ~/.local/share/applications/smon.desktop k
 - **Windows:** `%APPDATA%\sMon\config.ini`
 - **Linux:** `~/.config/smon/config.ini`
 
-Widget üzerinden yaptığınız değişiklikler (konum, görünür kartlar, tema, opaklık, yenileme hızı, kilit/click-through/always-on-top) otomatik olarak kaydedilir. Kart görünürlükleri (`show_cpu`, `show_gpu`, `show_mem`, `show_swap`, `show_disk`, `show_net`) ve isteğe bağlı `width`, `net_iface` (örn. `Ethernet`, `Wi-Fi`, `enp9s0` veya `auto`) ve `max_mounts` değerleri yapılandırma dosyasından da düzenlenebilir.
+Widget üzerinden yaptığınız değişiklikler (konum, görünür kartlar, tema, opaklık, yenileme hızı, ağ birimi, kilit/click-through/always-on-top) otomatik olarak kaydedilir. Kart görünürlükleri (`show_cpu`, `show_gpu`, `show_mem`, `show_swap`, `show_disk`, `show_net`) ve isteğe bağlı `width`, `net_iface` (örn. `Ethernet`, `Wi-Fi`, `enp9s0` veya `auto`), `net_unit` (`bytes` veya `bits`) ve `max_mounts` değerleri yapılandırma dosyasından da düzenlenebilir.
 
 ## Proje Yapısı
 

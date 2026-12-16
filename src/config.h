@@ -20,6 +20,7 @@ typedef struct {
     bool show_disk;
     bool show_net;
     char net_iface[64];
+    bool net_unit_bits; /* false = Bytes/s, true = Bits/s */
     int max_mounts;
 } SmonConfig;
 

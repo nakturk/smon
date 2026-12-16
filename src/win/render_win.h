@@ -25,6 +25,7 @@ void win_renderer_destroy(SmonWinRenderer *r);
 /* Layout calculation and formatting utilities matching Linux render.c */
 int render_calc_height(const SmonMetrics *m, const SmonConfig *cfg);
 void format_bytes_rate(double bps, char *out, unsigned long n);
+void format_bits_rate(double bytes_per_sec, char *out, unsigned long n);
 void format_bytes_size(double bytes, char *out, unsigned long n);
 
 /* Render widget into caller-owned top-down 32bpp PBGRA DIB pixel buffer */

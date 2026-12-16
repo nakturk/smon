@@ -197,6 +197,7 @@ void config_init_defaults(SmonConfig *cfg) {
     cfg->show_disk = true;
     cfg->show_net = true;
     snprintf(cfg->net_iface, sizeof(cfg->net_iface), "auto");
+    cfg->net_unit_bits = false;
     cfg->max_mounts = 4;
 }
 
@@ -284,6 +285,11 @@ bool config_load(SmonConfig *cfg, const char *override_path) {
             cfg->show_net = parse_bool(val);
         } else if (strcmp(key, "net_iface") == 0) {
             snprintf(cfg->net_iface, sizeof(cfg->net_iface), "%s", val);
+        } else if (strcmp(key, "net_unit") == 0) {
+            /* Accept bits/bit/bps for bits-per-second mode; anything else defaults to bytes/s */
+            cfg->net_unit_bits = (smon_strcasecmp(val, "bits") == 0 ||
+                                  smon_strcasecmp(val, "bit") == 0 ||
+                                  smon_strcasecmp(val, "bps") == 0);
         } else if (strcmp(key, "max_mounts") == 0) {
             cfg->max_mounts = atoi(val);
         }
@@ -353,6 +359,7 @@ bool config_save(const SmonConfig *cfg, const char *override_path) {
             "show_disk = %s\n"
             "show_net = %s\n"
             "net_iface = %s\n"
+            "net_unit = %s\n"
             "max_mounts = %d\n",
             cfg->pos_x,
             cfg->pos_y,
@@ -370,6 +377,7 @@ bool config_save(const SmonConfig *cfg, const char *override_path) {
             cfg->show_disk ? "true" : "false",
             cfg->show_net ? "true" : "false",
             cfg->net_iface,
+            cfg->net_unit_bits ? "bits" : "bytes",
             cfg->max_mounts);
 
 #ifdef _WIN32

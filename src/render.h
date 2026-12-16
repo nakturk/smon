@@ -13,6 +13,7 @@ void render_widget(cairo_t *cr, int width, int height,
                    const SmonTheme *theme);
 
 void format_bytes_rate(double bps, char *out, unsigned long n);
+void format_bits_rate(double bytes_per_sec, char *out, unsigned long n);
 void format_bytes_size(double bytes, char *out, unsigned long n);
 
 #endif

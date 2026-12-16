@@ -39,6 +39,24 @@ void format_bytes_rate(double bps, char *out, unsigned long n) {
     }
 }
 
+/* Format byte-per-second throughput as SI decimal bits-per-second (bps/Kbps/Mbps/Gbps) */
+void format_bits_rate(double bytes_per_sec, char *out, unsigned long n) {
+    if (bytes_per_sec < 0.0) bytes_per_sec = 0.0;
+    double bits = bytes_per_sec * 8.0;
+    if (bits < 1000.0) {
+        snprintf(out, n, "%.0f bps", bits);
+    } else if (bits < 1000.0 * 1000.0) {
+        double kb = bits / 1000.0;
+        snprintf(out, n, kb >= 100.0 ? "%.0f Kbps" : "%.1f Kbps", kb);
+    } else if (bits < 1000.0 * 1000.0 * 1000.0) {
+        double mb = bits / (1000.0 * 1000.0);
+        snprintf(out, n, mb >= 100.0 ? "%.0f Mbps" : "%.1f Mbps", mb);
+    } else {
+        double gb = bits / (1000.0 * 1000.0 * 1000.0);
+        snprintf(out, n, "%.2f Gbps", gb);
+    }
+}
+
 void format_bytes_size(double bytes, char *out, unsigned long n) {
     if (bytes < 0.0) bytes = 0.0;
     const double kb = 1024.0;
@@ -892,8 +910,13 @@ void render_widget(cairo_t *cr, int width, int height,
                         ALIGN_CENTER);
 
         char dn_str[24], up_str[24], dn_lbl[32], up_lbl[32];
-        format_bytes_rate(m->net_down_bps, dn_str, sizeof(dn_str));
-        format_bytes_rate(m->net_up_bps, up_str, sizeof(up_str));
+        if (cfg->net_unit_bits) {
+            format_bits_rate(m->net_down_bps, dn_str, sizeof(dn_str));
+            format_bits_rate(m->net_up_bps, up_str, sizeof(up_str));
+        } else {
+            format_bytes_rate(m->net_down_bps, dn_str, sizeof(dn_str));
+            format_bytes_rate(m->net_up_bps, up_str, sizeof(up_str));
+        }
         snprintf(dn_lbl, sizeof(dn_lbl), "↓ %s", dn_str);
         snprintf(up_lbl, sizeof(up_lbl), "↑ %s", up_str);
 
@@ -914,7 +937,11 @@ void render_widget(cairo_t *cr, int width, int height,
                        theme->net_up_color, 0.16, false, true, theme);
 
         char scale_lbl[24];
-        format_bytes_rate(n_max, scale_lbl, sizeof(scale_lbl));
+        if (cfg->net_unit_bits) {
+            format_bits_rate(n_max, scale_lbl, sizeof(scale_lbl));
+        } else {
+            format_bytes_rate(n_max, scale_lbl, sizeof(scale_lbl));
+        }
         draw_scale_pill(cr, ix + 3.0, plot_y + 2.0, scale_lbl, theme);
 
         char srx[24], stx[24], sess_lbl[64];

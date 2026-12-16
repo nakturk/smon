@@ -99,8 +99,13 @@ static int run_check_metrics(const SmonConfig *cfg) {
     }
 
     char nd[32], nu[32], rx[32], tx[32];
-    format_bytes_rate(m.net_down_bps, nd, sizeof(nd));
-    format_bytes_rate(m.net_up_bps, nu, sizeof(nu));
+    if (cfg->net_unit_bits) {
+        format_bits_rate(m.net_down_bps, nd, sizeof(nd));
+        format_bits_rate(m.net_up_bps, nu, sizeof(nu));
+    } else {
+        format_bytes_rate(m.net_down_bps, nd, sizeof(nd));
+        format_bytes_rate(m.net_up_bps, nu, sizeof(nu));
+    }
     format_bytes_size((double)m.net_session_rx, rx, sizeof(rx));
     format_bytes_size((double)m.net_session_tx, tx, sizeof(tx));
     printf("Network (%s, %s): Down %s | Up %s | Session Rx %s Tx %s\n",

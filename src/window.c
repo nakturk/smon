@@ -243,6 +243,16 @@ static void on_menu_select_refresh(GtkCheckMenuItem *item, gpointer user_data) {
     }
 }
 
+/* Toggle network speed display unit between Bytes/s and Bits/s from context menu */
+static void on_menu_select_net_unit(GtkCheckMenuItem *item, gpointer user_data) {
+    if (!gtk_check_menu_item_get_active(item)) return;
+    SmonApp *app = (SmonApp *)user_data;
+    bool use_bits = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "net_unit_bits")) != 0;
+    app->cfg.net_unit_bits = use_bits;
+    gtk_widget_queue_draw(app->drawing_area);
+    save_current_config(app);
+}
+
 static void on_menu_toggle_autostart(GtkCheckMenuItem *item, gpointer user_data) {
     (void)user_data;
     bool enable = gtk_check_menu_item_get_active(item);
@@ -303,6 +313,7 @@ static void on_settings_opacity_changed(GtkRange *range, gpointer user_data) {
 
 static const int g_refresh_ms_vals[4] = {500, 1000, 2000, 5000};
 static const char *const g_refresh_lbls[4] = {"0.5 sn", "1 sn", "2 sn", "5 sn"};
+static const char *const g_net_unit_lbls[2] = {"Byte/sn (B/s)", "Bit/sn (bps)"};
 
 static void on_settings_refresh_changed(GtkComboBox *combo, gpointer user_data) {
     SmonApp *app = (SmonApp *)user_data;
@@ -311,6 +322,18 @@ static void on_settings_refresh_changed(GtkComboBox *combo, gpointer user_data) 
     if (idx >= 0 && idx < 4) {
         app->cfg.refresh_ms = g_refresh_ms_vals[idx];
         update_timer_state(app);
+        save_current_config(app);
+    }
+}
+
+/* Update network speed unit from the Settings dialog combo box */
+static void on_settings_net_unit_changed(GtkComboBox *combo, gpointer user_data) {
+    SmonApp *app = (SmonApp *)user_data;
+    if (app->updating_settings) return;
+    int idx = gtk_combo_box_get_active(combo);
+    if (idx >= 0 && idx < 2) {
+        app->cfg.net_unit_bits = (idx == 1);
+        gtk_widget_queue_draw(app->drawing_area);
         save_current_config(app);
     }
 }
@@ -476,6 +499,18 @@ static void open_settings_dialog(SmonApp *app) {
     g_signal_connect(sp_w, "value-changed", G_CALLBACK(on_settings_width_changed), app);
     gtk_grid_attach(GTK_GRID(gen_grid), l_w, 0, 3, 1, 1);
     gtk_grid_attach(GTK_GRID(gen_grid), sp_w, 1, 3, 1, 1);
+
+    /* Ağ Birimi (Byte/sn vs Bit/sn) */
+    GtkWidget *l_nu = gtk_label_new("Ağ Birimi:");
+    gtk_widget_set_halign(l_nu, GTK_ALIGN_START);
+    GtkWidget *c_nu = gtk_combo_box_text_new();
+    for (int i = 0; i < 2; i++) {
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c_nu), g_net_unit_lbls[i]);
+    }
+    gtk_combo_box_set_active(GTK_COMBO_BOX(c_nu), app->cfg.net_unit_bits ? 1 : 0);
+    g_signal_connect(c_nu, "changed", G_CALLBACK(on_settings_net_unit_changed), app);
+    gtk_grid_attach(GTK_GRID(gen_grid), l_nu, 0, 4, 1, 1);
+    gtk_grid_attach(GTK_GRID(gen_grid), c_nu, 1, 4, 1, 1);
 
     /* Behavior checkboxes */
     GtkWidget *cb_top = gtk_check_button_new_with_label("Her Zaman Üstte");
@@ -650,6 +685,26 @@ static GtkWidget *build_context_menu(SmonApp *app) {
         }
         gtk_menu_item_set_submenu(GTK_MENU_ITEM(mi_rf), sub);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi_rf);
+    }
+
+    /* Network unit submenu */
+    {
+        GtkWidget *mi_nu = gtk_menu_item_new_with_label("Ağ Birimi");
+        GtkWidget *sub = gtk_menu_new();
+        GSList *grp = NULL;
+        int cur_idx = app->cfg.net_unit_bits ? 1 : 0;
+        for (int i = 0; i < 2; i++) {
+            GtkWidget *r = gtk_radio_menu_item_new_with_label(grp, g_net_unit_lbls[i]);
+            grp = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(r));
+            g_object_set_data(G_OBJECT(r), "net_unit_bits", GINT_TO_POINTER(i));
+            if (i == cur_idx) {
+                gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(r), TRUE);
+            }
+            g_signal_connect(r, "toggled", G_CALLBACK(on_menu_select_net_unit), app);
+            gtk_menu_shell_append(GTK_MENU_SHELL(sub), r);
+        }
+        gtk_menu_item_set_submenu(GTK_MENU_ITEM(mi_nu), sub);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi_nu);
     }
 
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
